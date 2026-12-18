@@ -99,6 +99,10 @@ js/puzzle/store.js    localStorage persistence and stats
 tests/                Logic checks and the end-to-end Playwright test
 ```
 
+## Publishing
+
+`.github/workflows/pages.yml` deploys the game to GitHub Pages on every push to `main` (or the development branch). To turn it on once, go to **Settings → Pages → Source: GitHub Actions**. Pages for a private repository needs a paid GitHub plan; otherwise make the repo public, or drag the folder onto Netlify Drop. The site is fully static, so any host works.
+
 ## Running and testing
 
 ```bash
