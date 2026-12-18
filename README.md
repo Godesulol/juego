@@ -77,8 +77,9 @@ The color scheme follows **Jules Guérin**, the fair’s chief of color: ivory t
 * **No external art, audio or fonts.** Every texture (travertine facades with arcades, roof tiles, patina, grass, flowerbeds) is painted on `<canvas>` at load time. All geometry is generated from code, and static pieces are merged per material into a few draw calls (columns, trees, houses, lamps and people are instanced).
 * **Lighting:** a custom gradient sky dome with sun and moon, and a PMREM environment map regenerated as time changes. One shadow-casting sun whose shadow frustum follows the camera, a stylized water shader for the bay and lagoon, exponential fog, ACES tone mapping and Unreal bloom at night.
 * **Sound:** synthesized live with the Web Audio API: a gentle music-box waltz in F major, crowd murmur and surf, gulls by day and crickets at night, plus puzzle chimes and firework booms.
-* **Performance:** lower geometry, particle and shadow budgets on phones, and adaptive pixel ratio if the frame rate drops.
-* **Daily seed:** `puzzle number = days since 2026-11-01` (local date). Each content pool (34 words, 20 numbers, 33 events, 12 what-ifs, 11 landmarks) is played through in a seeded shuffled order, so nothing repeats until the pool runs out.
+* **Performance:** lower geometry, particle and shadow budgets on phones. Quality adapts only after the intro, once shaders have compiled: two slow samples in a row lower the pixel ratio, and bloom switches off only if it stays very slow (it comes back when the frame rate recovers).
+* **Daily seed:** `puzzle number = days since 2026-11-01` (local date). Each content pool (67 words, 43 numbers, 43 events, 31 what-ifs, 11 landmarks with two clue sets each) is dealt from a seeded shuffled deck, so nothing repeats until the pool is used up, and a card can’t come straight back at the start of the next deal. No two stages on the same day point at the same place, so the word can’t give away the landmark. Puzzles #1–#48 keep the launch schedule exactly, so saved games and shared results stay valid.
+* **Labels:** a landmark’s name is drawn only when nothing solid stands between it and the camera, nearest first, without overlapping each other or the header and puzzle panel.
 * **History:** all clues and facts are in `js/puzzle/content.js`. The What If? vignettes are the only invented text, and the game labels them as imagined. They describe the real 1915 exposition (dates, architects, sculptors, attractions) and were written to be easy to check. The 3D layout is a stylized interpretation, not a survey-accurate model.
 
 ### Project layout
@@ -101,14 +102,15 @@ tests/                Logic checks and the end-to-end Playwright test
 
 ## Publishing
 
-`.github/workflows/pages.yml` deploys the game to GitHub Pages on every push to `main` (or the development branch). To turn it on once, go to **Settings → Pages → Source: GitHub Actions**. Pages for a private repository needs a paid GitHub plan; otherwise make the repo public, or drag the folder onto Netlify Drop. The site is fully static, so any host works.
+Live at **https://godesulol.github.io/juego/**. `.github/workflows/pages.yml` runs the logic tests and then deploys the game to GitHub Pages on every push to `main`. `og.png` is the link-preview image. The site is fully static, so any host works.
 
 ## Running and testing
 
 ```bash
 python3 -m http.server 8123        # then open http://localhost:8123
-node tests/logic.mjs               # generation, content and scoring checks
-node tests/e2e.cjs                 # full playthrough on desktop + iPhone 13 (needs Playwright + Chromium)
+npm test                           # generation, schedule, content and scoring checks (no install needed)
+npm install && npx playwright install chromium
+npm run test:e2e                   # full playthrough on desktop + iPhone 13 (serves the repo itself)
 ```
 
 `tests/e2e.cjs` plays a whole daily puzzle through the real UI, once on a 1440×900 desktop and once on an emulated iPhone 13. It checks:

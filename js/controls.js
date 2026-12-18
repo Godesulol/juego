@@ -72,6 +72,7 @@ export function createControls(camera, dom, world) {
   addEventListener('blur', () => state.keys.clear());
 
   // ----- movement with collision -----
+  let prevWalk = null;
   function collide(p) {
     if (state.mode !== 'walk') return;
     for (const c of world.colliders) {
@@ -81,7 +82,17 @@ export function createControls(camera, dom, world) {
         if (m === dl) p.x = c[0]; else if (m === dr) p.x = c[2]; else if (m === dt) p.z = c[1]; else p.z = c[3];
       }
     }
-    p.x = clamp(p.x, -1100, 1100); p.z = clamp(p.z, -236, 340);
+    // walkable ground: the fairgrounds and esplanade, plus the gangway and jetty out to the Scintillator
+    const onGangway = p.x > -254 && p.x < -246 && p.z < -250 && p.z > -300;
+    const onJetty = p.x > -428 && p.x < -72 && p.z < -295 && p.z > -305;
+    if (!onGangway && !onJetty) {
+      if (p.z < -254 && prevWalk && (prevWalk.onGangway || prevWalk.onJetty)) {
+        // stepped off the pier: stay on it
+        if (prevWalk.onJetty) { p.x = clamp(p.x, -427, -73); p.z = clamp(p.z, -304, -296); }
+        else { p.x = clamp(p.x, -253, -247); p.z = clamp(p.z, -299, -250); }
+      } else { p.x = clamp(p.x, -1100, 1100); p.z = clamp(p.z, -254, 340); }
+    }
+    prevWalk = { onGangway: p.x > -254 && p.x < -246 && p.z < -250 && p.z > -300, onJetty: p.x > -428 && p.x < -72 && p.z < -295 && p.z > -305 };
     // the Fine Arts lagoon
     const lx = (p.x + 560) / 50, lz = (p.z + 40) / 97, r = Math.hypot(lx, lz);
     if (r < 1) { p.x = -560 + (lx / r) * 50; p.z = -40 + (lz / r) * 97; }

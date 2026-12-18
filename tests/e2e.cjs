@@ -1,11 +1,11 @@
 // End-to-end test: plays a full daily puzzle through the real UI on desktop and mobile,
 // checks scoring, persistence, stats, archive and the share/clipboard flow, and saves screenshots.
-// Usage: node tests/e2e.cjs [baseUrl]   (serve the repo first, e.g. `python3 -m http.server 8123`)
+// Usage: node tests/e2e.cjs [baseUrl]   (without a URL it serves the repo itself on a free port)
 const { chromium, devices } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 
-const BASE = process.argv[2] || 'http://localhost:8123/';
+let BASE = process.argv[2];
 const OUT = path.join(__dirname, '..', 'docs', 'screenshots');
 fs.mkdirSync(OUT, { recursive: true });
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
@@ -213,7 +213,27 @@ async function scenery(browser, label, ctxOpts) {
   await ctx.close();
 }
 
+// a tiny static file server, so `npm test` needs nothing else running
+function serveRepo() {
+  const http = require('http');
+  const root = path.join(__dirname, '..');
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
+  const server = http.createServer((req, res) => {
+    const url = decodeURIComponent(req.url.split('?')[0]);
+    const file = path.join(root, url.endsWith('/') ? url + 'index.html' : url);
+    if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
+    fs.readFile(file, (err, data) => {
+      if (err) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+      res.end(data);
+    });
+  });
+  return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
 (async () => {
+  let server = null;
+  if (!BASE) { server = await serveRepo(); BASE = `http://127.0.0.1:${server.address().port}/`; }
   const browser = await chromium.launch({ args: ARGS });
   const only = process.env.ONLY;
   if (!only || only === 'desktop') {
@@ -231,6 +251,7 @@ async function scenery(browser, label, ctxOpts) {
     await scenery(browser, 'mobile', { ...devices['iPhone 13'] });
   }
   await browser.close();
+  if (server) server.close();
   console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
   process.exit(failures ? 1 : 0);
 })();

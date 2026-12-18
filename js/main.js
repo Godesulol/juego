@@ -10,7 +10,7 @@ import { createAudio } from './audio.js';
 import { todayNumber, puzzleFor, dateForNumber } from './puzzle/daily.js';
 import { store } from './puzzle/store.js';
 import * as G from './puzzle/game.js';
-import { LANDMARKS, LANDMARK_ORDER } from './puzzle/content.js';
+import { LANDMARKS, LANDMARK_ORDER, SPOTS } from './puzzle/content.js';
 import { createPuzzleUI, howToPlay, openModal, closeModal, toast, resultView, archiveView, statsView, modalOpen, h, $ } from './puzzle/ui.js';
 import { isTouch, clamp } from './util.js';
 import { drawShareCard } from './sharecard.js';
@@ -82,7 +82,7 @@ function loadPuzzle(n) {
 function save() { store.saveGame(puzzle.n, game); }
 
 const hooks = {
-  focus(id) { focusLandmark(id); },
+  focus(id) { focusLandmark(id, true); },
   stageStart() { autoTime(); },
   stageDone(stage, solved) {
     if (solved) {
@@ -91,10 +91,10 @@ const hooks = {
       if (!G.isFinished(game)) audio.boom(0.3);
     }
     const focus = stage === 'word' ? puzzle.word.focus : stage === 'number' ? puzzle.number.focus : stage === 'timeline' ? 'finearts' : stage === 'whatif' ? 'zone' : puzzle.landmark.id;
-    if (stage !== 'landmark') setTimeout(() => focusLandmark(focus), 400);
+    if (stage !== 'landmark' && focus) setTimeout(() => focusLandmark(focus, true), 400);
     if (!G.isFinished(game)) setTimeout(autoTime, 1200);
   },
-  landmarkGuessed(id) { focusLandmark(id); },
+  landmarkGuessed(id) { focusLandmark(id, true); },
   finished() { finale(); },
   showResult() { showResult(); },
 };
@@ -176,23 +176,26 @@ function showArchive() {
 }
 
 // ---------- camera helpers ----------
-function focusLandmark(id) {
-  const L = world.landmarks[id]; if (!L) return;
+// reveal: the visit comes from a finished stage, so its real fact can be shown
+function focusLandmark(id, reveal = false) {
+  const L = world.landmarks[id] || world.spots[id]; if (!L) return;
   const narrow = innerWidth < 760;
   const pos = L.view.pos.clone();
   if (narrow) pos.sub(L.view.target).multiplyScalar(1.25).add(L.view.target);
   controls.flyTo(pos, L.view.target, 2.6);
-  showInfo(id);
+  showInfo(id, reveal);
 }
 let infoTimer;
-function showInfo(id) {
-  const L = LANDMARKS[id]; const el = $('#info');
+const landmarkRoundOpen = () => !!game && game.stage === 4 && !game.landmark.done;
+function showInfo(id, reveal = false) {
+  const L = LANDMARKS[id] || SPOTS[id]; const el = $('#info');
   // on phones the puzzle sheet already shows the fact; keep the scene visible
   if (innerWidth < 760 && !$('#panel').classList.contains('collapsed') && hudReady) return;
   // don't reveal the answer while the landmark stage is in progress
-  const guarding = ui && ui.currentStage === 'landmark' && !game.landmark.done; // same text for every place, so it can't give the answer away
+  // while the landmark round is open, a click shows the same text for every place, so it can't give the answer away
+  const guarding = !reveal && landmarkRoundOpen() && LANDMARKS[id];
   $('h3', el).textContent = L.name;
-  $('p', el).textContent = guarding ? 'Is this the place from today’s clues? Choose it in the puzzle panel to lock in your answer.' : L.fact;
+  $('p', el).textContent = guarding ? 'Is this the place from today’s clues? Tap it in the fair or choose it in the puzzle panel to lock in your answer.' : L.fact;
   el.classList.remove('hidden');
   clearTimeout(infoTimer); infoTimer = setTimeout(() => el.classList.add('hidden'), 9000);
 }
@@ -207,10 +210,11 @@ controls.state.onPick = (x, y) => {
   const hits = ray.intersectObjects(world.pickGroup.children, false);
   if (!hits.length) return;
   const id = hits[0].object.userData.landmark;
-  if (ui.currentStage === 'landmark' && !game.landmark.done && game.stage === 4) {
+  if (landmarkRoundOpen()) {
     openModal(h('div', {}, h('h2', {}, LANDMARKS[id].name), h('p', {}, 'Is this the place from today’s clues?'),
       h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => closeModal() }, 'Not sure'),
         h('button', { class: 'btn primary', onclick: () => { closeModal(); setPanel(true); ui.pickLandmark(id); } }, `Guess ${LANDMARKS[id].short}`))));
+    audio.select();
   } else { showInfo(id); audio.select(); }
 };
 
@@ -220,19 +224,68 @@ const labels = {};
 for (const id of LANDMARK_ORDER) {
   const el = h('div', { class: 'label' }, LANDMARKS[id].name); labelsEl.append(el); labels[id] = el;
 }
-const _p = new THREE.Vector3();
+const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _dir = new THREE.Vector3(), _hit = new THREE.Vector3(), _ray = new THREE.Ray();
+// Solid boxes that can hide a label: every landmark volume plus the exhibit palaces and pavilions.
+const occluders = [];
+// open courts, the low jetty and the scattered pavilions are not solid: their buildings come from the colliders
+for (const [id, L] of Object.entries(world.landmarks)) if (!['universe', 'scintillator', 'pavilions'].includes(id)) occluders.push({ id, box: new THREE.Box3().setFromCenterAndSize(L.center, L.size) });
+for (const c of world.colliders) {
+  // a collider inside a landmark's own volume (the Tower's piers, say) belongs to that landmark
+  const mid = new THREE.Vector3((c[0] + c[2]) / 2, 5, (c[1] + c[3]) / 2);
+  const owner = Object.entries(world.landmarks).find(([, L]) => new THREE.Box3().setFromCenterAndSize(L.center, L.size).containsPoint(mid));
+  occluders.push({ id: owner ? owner[0] : null, box: new THREE.Box3(new THREE.Vector3(c[0], 0, c[1]), new THREE.Vector3(c[2], 24, c[3])) });
+}
+function occluded(id, anchor, dist) {
+  _dir.copy(anchor).sub(camera.position).normalize();
+  _ray.set(camera.position, _dir);
+  for (const o of occluders) {
+    if (o.id === id) continue;
+    if (o.box.containsPoint(anchor) || o.box.containsPoint(camera.position)) continue;
+    if (_ray.intersectBox(o.box, _hit) && _hit.distanceTo(camera.position) < dist - 2) return true;
+  }
+  return false;
+}
+let labelTick = 0;
+const labelState = {};
 function updateLabels() {
+  // occlusion is the costly part: refresh it a few times a second, positions every frame
+  const recheck = (labelTick++ % 6) === 0;
+  const headerBottom = hudReady ? $('#hud').getBoundingClientRect().bottom + 6 : 0;
+  const panelEl = $('#panel');
+  const narrow = innerWidth < 760;
+  const sheetTop = narrow && hudReady && !panelEl.classList.contains('collapsed') ? panelEl.getBoundingClientRect().top : innerHeight;
+  const sideLeft = !narrow && hudReady && !panelEl.classList.contains('collapsed') ? panelEl.getBoundingClientRect().left : innerWidth;
+  const shown = [];
   for (const id of LANDMARK_ORDER) {
     const L = world.landmarks[id], el = labels[id];
-    _p.copy(L.center); _p.y += L.size.y / 2 + 6;
+    // label above the roofline; up close, when that is off the top of the screen, drop it to mid-height
+    const base = L.center.y - L.size.y / 2;
+    for (const f of [1.05, 0.65, 0.4, 0.2]) {
+      _p.copy(L.center); _p.y = base + L.size.y * f + (f > 1 ? 6 : 0);
+      _q.copy(_p).project(camera);
+      if ((-_q.y * 0.5 + 0.5) * innerHeight >= headerBottom + 30) break;
+    }
     const dist = _p.distanceTo(camera.position);
+    if (recheck || !(id in labelState) || labelState[id + '@'] !== _p.y) { labelState[id] = !occluded(id, _p, dist); labelState[id + '@'] = _p.y; }
     _p.project(camera);
-    const vis = hudReady && _p.z < 1 && Math.abs(_p.x) < 1.1 && Math.abs(_p.y) < 1.1 && dist < 1400 && dist > 25;
+    const x = (_p.x * 0.5 + 0.5) * innerWidth, y = (-_p.y * 0.5 + 0.5) * innerHeight;
+    const vis = hudReady && labelState[id] && _p.z < 1 && Math.abs(_p.x) < 1.1 && Math.abs(_p.y) < 1.1 && dist < 1400 && dist > 25
+      && y - 26 > headerBottom && y < sheetTop - 4 && x < sideLeft - 20;
     if (!vis) { el.style.display = 'none'; continue; }
-    el.style.display = '';
-    el.style.left = `${(_p.x * 0.5 + 0.5) * innerWidth}px`;
-    el.style.top = `${(-_p.y * 0.5 + 0.5) * innerHeight}px`;
-    el.style.opacity = clamp(1.4 - dist / 1000, 0.25, 1);
+    shown.push({ id, el, x, y, dist });
+  }
+  // nearest first; drop any label that would overlap a nearer one
+  shown.sort((a, b) => a.dist - b.dist);
+  const placed = [];
+  for (const s of shown) {
+    const w = s.el.offsetWidth || 120;
+    const clash = placed.some(p => Math.abs(p.x - s.x) < (p.w + w) / 2 + 4 && Math.abs(p.y - s.y) < 26);
+    if (clash) { s.el.style.display = 'none'; continue; }
+    s.el.style.display = '';
+    s.el.style.left = `${s.x}px`;
+    s.el.style.top = `${s.y}px`;
+    s.el.style.opacity = clamp(1.4 - s.dist / 1000, 0.25, 1);
+    placed.push({ x: s.x, y: s.y, w });
   }
 }
 
@@ -352,7 +405,7 @@ loadPuzzle(TODAY);
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
-let frames = 0, fpsT = 0, adaptDone = false;
+let frames = 0, fpsT = 0, adaptDone = false, slowRuns = 0, fastRuns = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
@@ -363,13 +416,22 @@ function frame() {
   updateLabels();
   updateViewOffset(dt);
   composer.render();
-  // adaptive resolution: drop pixel ratio if the device struggles
-  frames++; fpsT += dt;
-  if (!adaptDone && fpsT > 4) {
-    const fps = frames / fpsT;
-    if (fps < 32 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio * 0.7); renderer.setPixelRatio(pixelRatio); composer.setPixelRatio(pixelRatio); onResize(); }
-    if (fps < 22) bloom.enabled = false;
-    frames = 0; fpsT = 0; adaptDone = fps >= 32 || params.has('test');
+  // adaptive quality. Shaders compile and textures upload during the first seconds and the intro,
+  // so only measure once the player is in, and only act on two slow samples in a row.
+  // Bloom comes back if the frame rate recovers, so one hitch can't dim the night for good.
+  if (hudReady && !params.has('test')) {
+    frames++; fpsT += dt;
+    if (fpsT > 3) {
+      const fps = frames / fpsT;
+      frames = 0; fpsT = 0;
+      slowRuns = fps < 30 ? slowRuns + 1 : 0;
+      fastRuns = fps > 50 ? fastRuns + 1 : 0;
+      if (slowRuns >= 2 && !adaptDone && pixelRatio > 1) {
+        pixelRatio = Math.max(1, pixelRatio * 0.75); renderer.setPixelRatio(pixelRatio); composer.setPixelRatio(pixelRatio); onResize();
+        adaptDone = true; slowRuns = 0;
+      } else if (slowRuns >= 2 && fps < 20) { bloom.enabled = false; slowRuns = 0; }
+      if (fastRuns >= 2 && !bloom.enabled) { bloom.enabled = true; fastRuns = 0; }
+    }
   }
   requestAnimationFrame(frame);
 }

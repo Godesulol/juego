@@ -183,8 +183,10 @@ export function createWorld(renderer, scene, quality) {
     const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
     B.add('stoneFlat', boxGeo(9, 0.07, len + 9, 10), mat((a[0] + b[0]) / 2, 0.035, (a[1] + b[1]) / 2, Math.atan2(dx, dz)));
   }
-  // Yacht harbor jetty for the Scintillator
+  // Yacht harbor jetty for the Scintillator, with a gangway from the esplanade so walkers can reach it
   B.box('seawall', -250, -2, -300, 360, 2.2, 12, 0, 8);
+  B.box('wood', -250, -0.2, -279, 8, 0.4, 38, 0, 8);
+  for (const z of [-266, -279, -292]) for (const sx of [-1, 1]) column(columns, -250 + sx * 3.6, -2, z, 0.25, 3.2);
 
   // ---------- Court of the Universe & central axis ----------
   const rowN = { z0: -180, z1: -55 }, rowS = { z0: -25, z1: 90 };
@@ -543,7 +545,8 @@ export function createWorld(renderer, scene, quality) {
   }
   for (let z = -170; z <= 90; z += 18) { palms.push([-412, z], [412, z]); }
   for (let k = 0; k < 40; k++) { const a = (k / 40) * PI * 2; cypress.push([LG.x + Math.cos(a) * (LG.rx + 10), LG.z + Math.sin(a) * (LG.rz + 10)]); }
-  for (let x = -280; x <= 280; x += 20) { cypress.push([x, 145], [x, 280]); }
+  // keep the main axis clear so the Tower arch and the Fountain of Energy stay in view
+  for (let x = -280; x <= 280; x += 20) { if (Math.abs(x) < 30) continue; cypress.push([x, 145], [x, 280]); }
   for (let z = 150; z <= 280; z += 16) { cypress.push([-300, z], [300, z]); }
   for (const [x, z] of [[-140, 170], [-140, 255], [140, 170], [140, 255]]) blobs.push([x, z, 7]);
   // Presidio forest and Fort Mason trees
@@ -705,6 +708,13 @@ export function createWorld(renderer, scene, quality) {
   poles.build(cylGeo, M.gold, group, { castShadow: false });
   group.add(flags);
 
+  // camera views for places that facts mention but that are not puzzle landmarks
+  const spots = {
+    transportation: { view: { pos: new THREE.Vector3(300, 70, -270), target: new THREE.Vector3(220, 12, -117) } },
+    fourseasons: { view: { pos: new THREE.Vector3(-150, 70, -300), target: new THREE.Vector3(-220, 8, -117) } },
+    abundance: { view: { pos: new THREE.Vector3(150, 70, -300), target: new THREE.Vector3(220, 8, -117) } },
+  };
+
   // ---------- pick volumes for landmark selection ----------
   const pickGroup = new THREE.Group(); scene.add(pickGroup);
   const pickMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -819,7 +829,7 @@ export function createWorld(renderer, scene, quality) {
   function setUnlocked(stage, v = true) { unlocked[stage] = v; applyTime(timeT); fx.onUnlock(stage, v); }
 
   return {
-    group, landmarks, colliders, pickGroup, update, setTime, setUnlocked, unlocked, fx, people,
+    group, landmarks, spots, colliders, pickGroup, update, setTime, setUnlocked, unlocked, fx, people,
     get time() { return timeT; }, get timeTarget() { return timeTarget; },
     get env() { return env; }, terrainHeight,
   };

@@ -129,6 +129,8 @@ header#hud { position: fixed; top: 0; left: 0; right: 0; display: flex; align-it
 .kb .kr { display: flex; gap: 4px; justify-content: center; }
 .kb button { flex: 1; max-width: 34px; height: 46px; border: 0; border-radius: 6px; background: #e4d8c0; font-weight: 700; font-size: .9rem; padding: 0; color: var(--ink); }
 .kb button.wide { max-width: 56px; flex: 1.5; font-size: .72rem; }
+.kb .wordstatus { margin: 0 0 2px; }
+.kb .wordstatus button.btn { flex: none; max-width: none; height: auto; font-weight: 600; font-size: .8rem; border: 1px solid rgba(43, 36, 32, .2); border-radius: 999px; background: rgba(255, 255, 255, .7); padding: 5px 11px; }
 .kb button.g { background: var(--green); color: #fff; } .kb button.y { background: var(--yellow); color: #fff; } .kb button.b { background: #a59b92; color: #f4efe6; }
 
 /* number */
@@ -250,6 +252,8 @@ input[type=range] { width: 100%; accent-color: var(--terra); height: 30px; }
   .grid { width: min(196px, calc((72dvh - 380px) * 0.83), 100%); min-width: 150px; }
   .kb button { height: 40px; }
   .row.end { margin-top: 6px; }
+  .kb .wordstatus { font-size: .85rem; }
+  .kb .wordstatus button.btn { padding: 4px 9px; }
   .numbox { padding: 10px; }
   .bigval { font-size: 1.9rem; }
   .card { padding: 6px 6px 6px 10px; }

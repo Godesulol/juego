@@ -1,12 +1,17 @@
 {
   "name": "jewel-city",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "A daily history puzzle inside a walkable 3D recreation of San Francisco's 1915 Panama-Pacific International Exposition.",
   "scripts": {
     "start": "python3 -m http.server 8123",
-    "test": "node tests/logic.mjs && node tests/e2e.cjs http://localhost:8123/"
+    "test": "node tests/logic.mjs",
+    "test:e2e": "node tests/e2e.cjs",
+    "test:all": "node tests/logic.mjs && node tests/e2e.cjs"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
 }

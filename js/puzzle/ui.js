@@ -69,7 +69,7 @@ export function statsView(store, today, highlight) {
 // ---------- the puzzle panel ----------
 export function createPuzzleUI({ puzzle, game, save, audio, hooks }) {
   const panel = $('#panel'), stageEl = $('#stage'), gemsEl = $('#gems');
-  let view = Math.min(game.stage, 4);
+  let view = Math.min(game.stage, 4), lastView = -1;
   let typed = '';
   let busy = false, pendingEnter = false;
 
@@ -110,7 +110,7 @@ export function createPuzzleUI({ puzzle, game, save, audio, hooks }) {
     return h('div', {},
       h('div', { class: 'fact' }, h('b', {}, st.solved ? `Solved! +${pts} points` : 'Not this time'), h('br'), factText),
       h('div', { class: 'row end' },
-        h('button', { class: 'btn small', onclick: () => hooks.focus(focus) }, '📍 Show me'),
+        focus ? h('button', { class: 'btn small', onclick: () => hooks.focus(focus) }, '📍 Show me') : null,
         G.isFinished(game)
           ? h('button', { class: 'btn primary', onclick: () => hooks.showResult() }, 'See results ✨')
           : next ? h('button', { class: 'btn primary', onclick: () => { view = game.stage; render(); hooks.stageStart(G.STAGES[game.stage]); } }, 'Next stage →') : null,
@@ -158,11 +158,25 @@ export function createPuzzleUI({ puzzle, game, save, audio, hooks }) {
         if (i === 2) kr.append(h('button', { class: 'wide', onclick: () => wordKey('Backspace'), 'aria-label': 'Delete' }, '⌫'));
         kb.append(kr);
       }
-      kids.push(kb, h('div', { class: 'row end' }, h('span', { class: 'muted' }, `${6 - st.guesses.length} guesses left`), hintButton('word', 'Reveal a letter')));
+      // status and hint ride on top of the keyboard, so the phone's sticky keyboard never covers them
+      kb.prepend(h('div', { class: 'row end wordstatus' }, h('span', { class: 'muted' }, `${6 - st.guesses.length} guesses left`), hintButton('word', 'Reveal a letter')));
+      kids.push(kb);
     } else {
       kids.push(h('div', { class: 'prompt' }, 'The word was ', h('b', {}, ans), '.'), doneBlock('word', puzzle.word.fact, puzzle.word.focus));
     }
     stageEl.replaceChildren(...kids);
+    keepActiveRowVisible(grid);
+  }
+  // On phones the sheet is shorter than the whole board: scroll so the row being typed sits just above the keyboard.
+  function keepActiveRowVisible(grid) {
+    if (innerWidth >= 760 || game.word.done) return;
+    requestAnimationFrame(() => {
+      const scroller = panel.querySelector('.panel-inner'), kb = stageEl.querySelector('.kb');
+      const row = grid.children[Math.min(game.word.guesses.length, 5)];
+      if (!scroller || !kb || !row) return;
+      const over = row.getBoundingClientRect().bottom - kb.getBoundingClientRect().top + 6;
+      if (over > 0) scroller.scrollTop += over;
+    });
   }
   function wordKey(k) {
     const st = game.word; if (st.done) return;
@@ -372,7 +386,8 @@ export function createPuzzleUI({ puzzle, game, save, audio, hooks }) {
     renderGems();
     const s = G.STAGES[view];
     ({ word: renderWord, number: renderNumber, timeline: renderTimeline, whatif: renderWhatif, landmark: renderLandmark })[s]();
-    panel.querySelector('.panel-inner').scrollTop = 0;
+    if (view !== lastView) panel.querySelector('.panel-inner').scrollTop = 0; // keep the scroll while typing in a stage
+    lastView = view;
   }
 
   function captureKey(e) {
