@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>Jewel City: A Daily Puzzle at the 1915 World’s Fair</title>
+<meta name="description" content="A daily history puzzle set inside a walkable 3D recreation of San Francisco’s 1915 Panama-Pacific International Exposition. Solve four stages to light up the Jewel City.">
+<meta name="theme-color" content="#1b2340">
+<meta property="og:title" content="Jewel City: a daily puzzle at the 1915 World’s Fair">
+<meta property="og:description" content="Relight San Francisco’s 1915 Jewel City, one puzzle a day.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💎</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="3D view of the 1915 Panama-Pacific International Exposition"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<!-- Loading / title screen -->
+<section id="title" class="screen">
+  <div class="title-card">
+    <div class="ornament">✦ San Francisco · 1915 ✦</div>
+    <h1>Jewel City</h1>
+    <p class="subtitle">A daily puzzle at the Panama-Pacific International Exposition</p>
+    <div id="title-date" class="title-date"></div>
+    <div class="progress"><div id="load-bar"></div></div>
+    <button id="enter" class="btn primary big" disabled>Building the fair…</button>
+    <p class="fine">Best with sound on 🔊 · Works on desktop and phone</p>
+  </div>
+</section>
+
+<!-- Cinematic intro captions -->
+<div id="caption" class="caption hidden"><div class="cap-small"></div><div class="cap-big"></div></div>
+<button id="skip" class="btn ghost skip hidden">Skip intro ⏭</button>
+
+<!-- Top bar -->
+<header id="hud" class="hidden">
+  <div class="brand"><span class="gem">💎</span><div><div class="brand-name">Jewel City</div><div id="puzzle-meta" class="brand-meta"></div></div></div>
+  <nav class="hud-buttons">
+    <button class="icon" id="btn-help" title="How to play" aria-label="How to play">?</button>
+    <button class="icon" id="btn-stats" title="Statistics" aria-label="Statistics">📊</button>
+    <button class="icon" id="btn-archive" title="Archive" aria-label="Archive of past puzzles">📅</button>
+    <button class="icon" id="btn-time" title="Time of day" aria-label="Change time of day">☀️</button>
+    <button class="icon" id="btn-sound" title="Sound" aria-label="Toggle sound">🔊</button>
+  </nav>
+</header>
+
+<!-- Exploration toolbar -->
+<div id="explore" class="hidden">
+  <div class="seg">
+    <button id="mode-fly" class="on">🕊️ Fly</button>
+    <button id="mode-walk">🚶 Walk</button>
+  </div>
+  <button id="btn-tour" class="btn small">🗺️ Landmarks</button>
+  <div id="tour-menu" class="menu hidden"></div>
+  <div id="hint-controls" class="controls-hint"></div>
+</div>
+
+<!-- Touch controls -->
+<div id="joystick" class="hidden"><div class="knob"></div></div>
+<div id="updown" class="hidden"><button data-v="1">▲</button><button data-v="-1">▼</button></div>
+
+<!-- Landmark info card -->
+<div id="info" class="info hidden"><button class="close" aria-label="Close">×</button><h3></h3><p></p></div>
+
+<!-- Puzzle panel -->
+<aside id="panel" class="panel hidden" aria-label="Daily puzzle">
+  <button id="panel-toggle" class="panel-toggle" aria-label="Show or hide the puzzle"><span class="grip"></span><span id="peek-text">Today’s puzzle</span></button>
+  <div class="panel-inner">
+    <div id="gems" class="gems"></div>
+    <div id="stage" class="stage"></div>
+  </div>
+</aside>
+
+<!-- Modals -->
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="sheet"><button class="close" aria-label="Close">×</button><div class="modal-body"></div></div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
