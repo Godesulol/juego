@@ -23,12 +23,12 @@ export const store = {
   stats(today) {
     const nums = Object.keys(data.results).map(Number).sort((a, b) => a - b);
     const played = nums.length;
-    const dist = [0, 0, 0, 0, 0];
+    const dist = [0, 0, 0, 0, 0, 0];
     let total = 0, perfect = 0;
     for (const n of nums) {
       const r = data.results[n];
       dist[r.jewels]++; total += r.score;
-      if (r.jewels === 4) perfect++;
+      if (r.jewels >= 5) perfect++;
     }
     // Streak: consecutive daily puzzles completed on their own day (archive plays don't count).
     const onDay = new Set(nums.filter(n => data.results[n].onDay));

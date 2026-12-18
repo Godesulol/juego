@@ -1,5 +1,5 @@
 // Deterministic daily puzzle generation. Everyone gets the same puzzle on the same calendar day.
-import { WORDS, NUMBERS, EVENTS, LANDMARKS, LANDMARK_ORDER } from './content.js';
+import { WORDS, NUMBERS, EVENTS, LANDMARKS, LANDMARK_ORDER, WHATIFS } from './content.js';
 
 export const EPOCH = { y: 2026, m: 11, d: 1 }; // Puzzle #1 = Nov 1, 2026
 
@@ -44,6 +44,9 @@ export function puzzleFor(n) {
   const word = cyclePick(WORDS, n, 101);
   const number = cyclePick(NUMBERS, n, 202);
   const landmarkId = cyclePick(LANDMARK_ORDER, n, 303);
+  const wi = cyclePick(WHATIFS, n, 505);
+  const optOrder = shuffled([0, 1, 2, 3], mulberry32(n * 2654435761 + 606));
+  const whatif = { ...wi, options: optOrder.map(i => wi.options[i]), answer: optOrder.indexOf(wi.answer) };
   const rng = mulberry32(n * 1013904223 + 404);
   // Four distinct events, never two from the same day; shuffled so the starting order is never solved.
   let events;
@@ -58,6 +61,7 @@ export function puzzleFor(n) {
     word,
     number,
     timeline: events,
+    whatif,
     landmark: { id: landmarkId, ...LANDMARKS[landmarkId] },
   };
 }

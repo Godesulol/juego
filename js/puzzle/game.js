@@ -3,15 +3,17 @@ import { WORDS5 } from './words5.js';
 import { WORDS, LANDMARKS, LANDMARK_ORDER } from './content.js';
 import { mulberry32 } from './daily.js';
 
-export const STAGES = ['word', 'number', 'timeline', 'landmark'];
+export const STAGES = ['word', 'number', 'timeline', 'whatif', 'landmark'];
 export const STAGE_INFO = {
   word: { title: 'The Word', icon: '🔤', reward: 'Lights the Tower of Jewels', max: 6 },
   number: { title: 'The Number', icon: '🔢', reward: 'Switches on the fountains', max: 5 },
   timeline: { title: 'The Timeline', icon: '🕰️', reward: 'Floodlights the Palace of Fine Arts', max: 4 },
+  whatif: { title: 'What If?', icon: '🔮', reward: 'Lights up the Zone', max: 2 },
   landmark: { title: 'The Landmark', icon: '🏛️', reward: 'Fires up the Scintillator', max: 3 },
 };
-const POINTS = { word: [100, 90, 80, 65, 50, 35], number: [100, 85, 70, 55, 40], timeline: [100, 75, 50, 25], landmark: [100, 65, 35] };
+const POINTS = { word: [100, 90, 80, 65, 50, 35], number: [100, 85, 70, 55, 40], timeline: [100, 75, 50, 25], whatif: [100, 50], landmark: [100, 65, 35] };
 export const HINT_COST = 20;
+export const MAX_SCORE = 500;
 
 const VALID = new Set();
 for (let i = 0; i < WORDS5.length; i += 5) VALID.add(WORDS5.slice(i, i + 5).toUpperCase());
@@ -25,12 +27,31 @@ export function sliderStep(num) {
 
 export function newGame(p) {
   return {
-    n: p.n, stage: 0,
+    n: p.n, stage: 0, v: 2,
     word: { guesses: [], done: false, solved: false, hint: false, reveal: null },
     number: { guesses: [], lo: p.number.min, hi: p.number.max, done: false, solved: false, hint: false },
     timeline: { order: [0, 1, 2, 3], attempts: [], locked: [], done: false, solved: false, hint: false },
+    whatif: { guesses: [], done: false, solved: false, hint: false, eliminated: [] },
     landmark: { guesses: [], done: false, solved: false, hint: false, eliminated: [] },
   };
+}
+// Bring games saved by older versions up to date.
+export function migrateGame(g, p) {
+  const fresh = newGame(p);
+  for (const k of STAGES) if (!g[k]) g[k] = fresh[k];
+  // older 4-stage games: the landmark stage was index 3
+  if (g.v !== 2) { if (!g.whatif.done) g.stage = Math.min(g.stage, 3); g.v = 2; }
+  return g;
+}
+
+// ---- What If? ----
+export function whatifGuess(g, p, i) {
+  const s = g.whatif; if (s.done) return { error: 'Stage complete' };
+  if (s.guesses.includes(i) || s.eliminated.includes(i)) return { error: 'Already ruled out' };
+  s.guesses.push(i);
+  const win = i === p.whatif.answer;
+  if (win || s.guesses.length >= STAGE_INFO.whatif.max) { s.done = true; s.solved = win; }
+  return { win, done: s.done };
 }
 
 // ---- Word ----
@@ -145,6 +166,11 @@ export function useHint(g, p, stage) {
     s.locked.push(slot);
     return `Locked in: “${p.timeline[right[slot]].text}” is #${slot + 1}.`;
   }
+  if (stage === 'whatif') {
+    const wrong = [0, 1, 2, 3].filter(i => i !== p.whatif.answer && !s.guesses.includes(i));
+    while (s.eliminated.length < 2 && wrong.length) s.eliminated.push(wrong.splice(Math.floor(rnd() * wrong.length), 1)[0]);
+    return `Ruled out: ${s.eliminated.map(i => p.whatif.options[i]).join(' and ')}.`;
+  }
   if (stage === 'landmark') {
     const wrong = LANDMARK_ORDER.filter(id => id !== p.landmark.id && !s.guesses.includes(id));
     const out = [];
@@ -170,7 +196,7 @@ export function fmt(v) { return Number(v).toLocaleString('en-US'); }
 export function shareText(g, p, streak, url) {
   const lines = [];
   const gems = STAGES.map(s => (g[s].solved ? '💎' : '▫️')).join('');
-  lines.push(`Jewel City #${p.n} ${gems} ${totalScore(g)}/400`);
+  lines.push(`Jewel City #${p.n} ${gems} ${totalScore(g)}/${MAX_SCORE}`);
   const w = g.word;
   lines.push(`🔤 ${w.solved ? w.guesses.length : 'X'}/6${w.hint ? ' 💡' : ''}`);
   const E = { g: '🟩', y: '🟨', b: '⬛' };
@@ -179,6 +205,8 @@ export function shareText(g, p, streak, url) {
   lines.push(`🔢 ${n.guesses.map(x => (x.dir === 'hit' ? '🎯' : x.dir === 'up' ? '⬆️' : '⬇️')).join('')}${n.solved ? '' : '❌'}${n.hint ? ' 💡' : ''}`);
   const t = g.timeline;
   lines.push(`🕰️ ${t.attempts.map(a => a.marks.map(m => (m ? '🟩' : '🟨')).join('')).join(' ')}${t.hint ? ' 💡' : ''}`);
+  const wi = g.whatif;
+  lines.push(`🔮 ${wi.guesses.map(i => (i === p.whatif.answer ? '🎯' : '❌')).join('')}${wi.hint ? ' 💡' : ''}`);
   const l = g.landmark;
   lines.push(`🏛️ ${l.guesses.map(id => (id === p.landmark.id ? '🎯' : '❌')).join('')}${l.hint ? ' 💡' : ''}`);
   if (streak > 1) lines.push(`🔥 ${streak}-day streak`);

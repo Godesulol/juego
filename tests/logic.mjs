@@ -15,6 +15,9 @@ for (let n = 1; n <= 400; n++) { const p = puzzleFor(n); ok(p.timeline.length ==
 ok(G.evalWord('LLAMA', 'HELLO').join('') === 'yybbb', 'duplicate-letter scoring');
 const p = puzzleFor(7), g = G.newGame(p);
 G.wordGuess(g, p, p.word.word); G.numberGuess(g, p, p.number.answer);
-g.timeline.order = G.correctOrder(p); G.timelineSubmit(g, p); G.landmarkGuess(g, p, p.landmark.id);
-ok(G.totalScore(g) === 400 && G.isFinished(g), 'perfect game = 400');
+g.timeline.order = G.correctOrder(p); G.timelineSubmit(g, p); G.whatifGuess(g, p, p.whatif.answer); G.landmarkGuess(g, p, p.landmark.id);
+ok(G.totalScore(g) === 500 && G.isFinished(g), 'perfect game = 500');
+for (let n = 1; n <= 60; n++) { const q = puzzleFor(n).whatif; ok(q.options.length === 4 && q.answer >= 0, 'whatif ' + n); }
+const old = { n: 1, stage: 4, word: {done:true}, number:{done:true}, timeline:{done:true}, landmark:{guesses:[],done:false,eliminated:[]} };
+ok(G.migrateGame(old, puzzleFor(1)).stage === 3 && old.whatif, 'migrates 4-stage saves');
 console.log(fail ? `${fail} failed` : 'logic: all checks passed'); process.exit(fail ? 1 : 0);

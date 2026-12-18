@@ -98,7 +98,21 @@ async function playFull(page, label, { shots, mobile }) {
   await page.click('text=Next stage →');
   await waitIdle(page, 1200);
 
-  // ---- Stage 4: Landmark (one wrong guess from the list, then pick the right one in the 3D world) ----
+  // ---- Stage 4: What If? (one wrong pick, then what really happened) ----
+  const WI = await page.evaluate(() => ({ answer: __jc.puzzle.whatif.answer, options: __jc.puzzle.whatif.options }));
+  const wrongOpt = WI.options[(WI.answer + 1) % 4];
+  await page.click(`.options button:text-is("${wrongOpt}")`);
+  await waitIdle(page, 400);
+  await page.click(`.options button:text-is("${WI.options[WI.answer]}")`);
+  await waitIdle(page);
+  check(await page.isVisible('text=The timeline that never was'), `${label}: alternate-history vignette shown after What If?`);
+  g = await page.evaluate(() => __jc.game.whatif);
+  check(g.solved && g.guesses.length === 2, `${label}: What If? solved on 2nd try`);
+  if (shots) await page.screenshot({ path: `${OUT}/${label}-5b-whatif.png` });
+  await page.click('text=Next stage →');
+  await waitIdle(page, 1200);
+
+  // ---- Stage 5: Landmark (one wrong guess from the list, then pick the right one in the 3D world) ----
   const wrongId = P.lm === 'zone' ? 'tower' : 'zone';
   const wrongName = wrongId === 'zone' ? 'The Zone' : 'Tower of Jewels';
   await page.click(`.options button:text-is("${wrongName}")`);
@@ -124,7 +138,7 @@ async function playFull(page, label, { shots, mobile }) {
   await page.waitForTimeout(5200);
   if (shots) await page.screenshot({ path: `${OUT}/${label}-7-finale.png` });
   await page.waitForSelector('#share-text', { timeout: 15000 });
-  const expected = 80 + 85 + (100 - 20) + 65;
+  const expected = 80 + 85 + (100 - 20) + 50 + 65;
   const score = await page.evaluate(() => __jc.G.totalScore(__jc.game));
   check(score === expected, `${label}: total score ${score} = ${expected}`);
   await page.waitForTimeout(800);
@@ -133,15 +147,23 @@ async function playFull(page, label, { shots, mobile }) {
   await page.waitForTimeout(500);
   const clip = await page.evaluate(() => navigator.clipboard.readText().catch(() => window.__jc.lastShare));
   console.log('  ---- shared text ----\n' + clip.split('\n').map(l => '  | ' + l).join('\n'));
-  check(clip.startsWith(`Jewel City #${P.n} 💎💎💎💎 ${expected}/400`), `${label}: share text header`);
-  check(/🟩🟩🟩🟩🟩/.test(clip) && clip.includes('🔢 ⬆️🎯') && clip.includes('🕰️ 🟩🟩🟩🟩 💡') && clip.includes('🏛️ ❌🎯'), `${label}: share grid encodes every stage`);
+  check(clip.startsWith(`Jewel City #${P.n} 💎💎💎💎💎 ${expected}/500`), `${label}: share text header`);
+  check(/🟩🟩🟩🟩🟩/.test(clip) && clip.includes('🔢 ⬆️🎯') && clip.includes('🕰️ 🟩🟩🟩🟩 💡') && clip.includes('🔮 ❌🎯') && clip.includes('🏛️ ❌🎯'), `${label}: share grid encodes every stage`);
   check((await page.locator('#toast').textContent()).includes('Copied'), `${label}: copy confirmation shown`);
+
+  // ---- share image card ----
+  const dl = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+  await page.click('#btn-image');
+  const d = await dl;
+  if (d) await d.saveAs(`${OUT}/${label}-share-card.png`);
+  const card = await page.evaluate(() => __jc.lastCard);
+  check(d && card && card.w === 1080 && card.h === 1350 && card.size > 100000, `${label}: share image card downloaded (${card && Math.round(card.size / 1024)} KB)`);
 
   // ---- persistence, stats, archive ----
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jewelcity.v1')));
   check(saved.results[P.n] && saved.results[P.n].score === expected && saved.results[P.n].onDay, `${label}: result saved locally`);
   const stats = await page.evaluate(() => __jc.store.stats(__jc.TODAY));
-  check(stats.played === 1 && stats.current === 1 && stats.dist[4] === 1, `${label}: stats show 1 played, streak 1`);
+  check(stats.played === 1 && stats.current === 1 && stats.dist[5] === 1, `${label}: stats show 1 played, streak 1`);
   await page.click('#modal .close');
   await page.reload();
   await page.waitForFunction(() => !document.querySelector('#enter').disabled, null, { timeout: 120000 });

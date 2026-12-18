@@ -2,6 +2,7 @@
   "name": "jewel-city",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "A daily history puzzle inside a walkable 3D recreation of San Francisco's 1915 Panama-Pacific International Exposition.",
   "scripts": {
     "start": "python3 -m http.server 8123",

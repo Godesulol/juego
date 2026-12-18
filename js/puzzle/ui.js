@@ -37,14 +37,15 @@ export const modalOpen = () => !$('#modal').classList.contains('hidden');
 export function howToPlay(onStart) {
   const el = h('div', {},
     h('h2', {}, 'How to play'),
-    h('p', {}, 'It’s 1915, and San Francisco’s great world’s fair is going dark. Solve today’s four puzzles to relight the Jewel City. Each one teaches you something true about the fair.'),
+    h('p', {}, 'It’s 1915, and San Francisco’s great world’s fair is going dark. Solve today’s five puzzles to relight the Jewel City. Each one teaches you something true about the fair.'),
     h('div', { class: 'howto' },
       h('div', {}, h('b', {}, '🔤 The Word'), 'Guess the 5-letter word in 6 tries. 🟩 right spot, 🟨 wrong spot. A clue from 1915 appears after your 2nd guess.'),
       h('div', {}, h('b', {}, '🔢 The Number'), 'Slide to guess a historical number in 5 tries. Arrows say higher or lower. The heat label says how close you are.'),
       h('div', {}, h('b', {}, '🕰️ The Timeline'), 'Put four events in order, oldest first. You get 4 tries, and green cards are in the right place.'),
+      h('div', {}, h('b', {}, '🔮 What If?'), 'History almost went another way. Pick what really happened (2 tries), then imagine the alternate timeline.'),
       h('div', {}, h('b', {}, '🏛️ The Landmark'), 'Read the clues and pick the place, from the list or by tapping it in the 3D fair. You get 3 tries.'),
     ),
-    h('p', {}, '💡 Each stage has one hint, which costs 20 points. The best possible score is 400. A new puzzle comes out every day at midnight, and it’s the same for everyone.'),
+    h('p', {}, '💡 Each stage has one hint, which costs 20 points. The best possible score is 500. A new puzzle comes out every day at midnight, and it’s the same for everyone.'),
     h('p', { class: 'muted' }, 'Explore anytime: drag to look, use WASD or the arrow keys to move (Space and Q to go up and down), or use the joystick on a phone. Tap a landmark to learn about it.'),
     h('div', { class: 'row end' }, h('span', {}), h('button', { class: 'btn primary', onclick: () => closeModal() }, onStart ? 'Start today’s puzzle' : 'Got it')),
   );
@@ -59,7 +60,7 @@ export function statsView(store, today, highlight) {
     h('div', { class: 'statrow' },
       ...[[s.played, 'Played'], [s.avg, 'Avg score'], [s.current, 'Streak'], [s.max, 'Best streak']].map(([v, k]) => h('div', {}, h('div', { class: 'v' }, String(v)), h('div', { class: 'k' }, k)))),
     h('div', { class: 'muted' }, 'Lights relit per puzzle'),
-    h('div', { class: 'dist' }, ...[4, 3, 2, 1, 0].map(j => h('div', { class: 'bar' },
+    h('div', { class: 'dist' }, ...[5, 4, 3, 2, 1, 0].map(j => h('div', { class: 'bar' },
       h('span', {}, '💎'.repeat(j) || '—'),
       h('span', { class: 'fill' + (highlight === j ? ' today' : ''), style: `width:${8 + (s.dist[j] / max) * 72}%` }, String(s.dist[j]))))),
   );
@@ -68,11 +69,11 @@ export function statsView(store, today, highlight) {
 // ---------- the puzzle panel ----------
 export function createPuzzleUI({ puzzle, game, save, audio, hooks }) {
   const panel = $('#panel'), stageEl = $('#stage'), gemsEl = $('#gems');
-  let view = Math.min(game.stage, 3);
+  let view = Math.min(game.stage, 4);
   let typed = '';
   let busy = false, pendingEnter = false;
 
-  const current = () => G.STAGES[Math.min(game.stage, 3)];
+  const current = () => G.STAGES[Math.min(game.stage, 4)];
 
   function renderGems() {
     gemsEl.innerHTML = '';
@@ -86,8 +87,8 @@ export function createPuzzleUI({ puzzle, game, save, audio, hooks }) {
       gemsEl.append(b);
     });
     $('#peek-text').textContent = G.isFinished(game)
-      ? `Puzzle #${puzzle.n} complete · ${G.totalScore(game)}/400 · tap for results`
-      : `Puzzle #${puzzle.n} · ${G.STAGE_INFO[current()].icon} ${G.STAGE_INFO[current()].title} (${game.stage + 1}/4)`;
+      ? `Puzzle #${puzzle.n} complete · ${G.totalScore(game)}/${G.MAX_SCORE} · tap for results`
+      : `Puzzle #${puzzle.n} · ${G.STAGE_INFO[current()].icon} ${G.STAGE_INFO[current()].title} (${game.stage + 1}/5)`;
   }
 
   function header(stage) {
@@ -105,7 +106,7 @@ export function createPuzzleUI({ puzzle, game, save, audio, hooks }) {
   function doneBlock(stage, factText, focus) {
     const st = game[stage];
     const pts = G.stageScore(game, stage);
-    const next = game.stage < 4 && G.STAGES.indexOf(stage) === game.stage - 1;
+    const next = game.stage < 5 && G.STAGES.indexOf(stage) === game.stage - 1;
     return h('div', {},
       h('div', { class: 'fact' }, h('b', {}, st.solved ? `Solved! +${pts} points` : 'Not this time'), h('br'), factText),
       h('div', { class: 'row end' },
@@ -332,14 +333,45 @@ export function createPuzzleUI({ puzzle, game, save, audio, hooks }) {
     else { audio.bad(); toast(`Not the ${LANDMARKS[id].name}. Here’s another clue.`); }
     hooks.landmarkGuessed(id, r.win);
     if (r.done) finishStage('landmark');
-    view = 3; render();
+    view = 4; render();
     return true;
+  }
+
+  // ----- What If? -----
+  function renderWhatif() {
+    const st = game.whatif, wi = puzzle.whatif;
+    const kids = [...header('whatif'), h('div', { class: 'prompt' }, wi.q)];
+    const opts = h('div', { class: 'options one' });
+    wi.options.forEach((o, i) => {
+      let cls = '';
+      if (st.guesses.includes(i)) cls = i === wi.answer ? 'right' : 'wrong';
+      else if (st.done && i === wi.answer) cls = 'right';
+      else if (st.eliminated.includes(i)) cls = 'out';
+      opts.append(h('button', { class: cls, disabled: st.done || !!cls, onclick: () => {
+        const r = G.whatifGuess(game, puzzle, i);
+        if (r.error) return toast(r.error);
+        save();
+        if (r.win) { audio.solve(); toast('🎯 That’s what really happened'); }
+        else if (r.done) { audio.fail(); toast('History took another path'); }
+        else { audio.bad(); toast('Not quite. One more try.'); }
+        if (r.done) finishStage('whatif');
+        render();
+      } }, o));
+    });
+    kids.push(opts);
+    if (!st.done) kids.push(h('div', { class: 'row end' }, h('span', { class: 'muted' }, `${2 - st.guesses.length} ${st.guesses.length ? 'try' : 'tries'} left`), hintButton('whatif', 'Rule out 2')));
+    else {
+      kids.push(h('div', { class: 'fact' }, h('b', {}, '📜 What really happened'), h('br'), wi.real));
+      kids.push(h('div', { class: 'alt' }, h('b', {}, '🔮 The timeline that never was'), h('br'), wi.alt, h('div', { class: 'altnote' }, 'An imagined alternate history, not a historical fact.')));
+      kids.push(doneBlock('whatif', st.solved ? 'You know your history. The Zone’s lights flicker on.' : 'The Zone stays dark tonight, but now you know the story.', wi.focus));
+    }
+    stageEl.replaceChildren(...kids);
   }
 
   function render() {
     renderGems();
     const s = G.STAGES[view];
-    ({ word: renderWord, number: renderNumber, timeline: renderTimeline, landmark: renderLandmark })[s]();
+    ({ word: renderWord, number: renderNumber, timeline: renderTimeline, whatif: renderWhatif, landmark: renderLandmark })[s]();
     panel.querySelector('.panel-inner').scrollTop = 0;
   }
 
@@ -355,15 +387,15 @@ export function createPuzzleUI({ puzzle, game, save, audio, hooks }) {
     render, captureKey, pickLandmark,
     get viewStage() { return G.STAGES[view]; },
     get currentStage() { return current(); },
-    goTo(i) { view = Math.min(i, game.stage, 3); render(); },
+    goTo(i) { view = Math.min(i, game.stage, 4); render(); },
   };
 }
 
 // ---------- result screen ----------
-export function resultView({ puzzle, game, store, today, onShare, onExplore, onArchive }) {
+export function resultView({ puzzle, game, store, today, onShare, onImage, onExplore, onArchive }) {
   const score = G.totalScore(game), jewels = G.jewelsLit(game);
-  const headline = ['The fair stays dark…', 'A single light flickers on', 'Half the fair is glowing', 'Nearly the whole fair is lit!', 'The Jewel City shines!'][jewels];
-  const facts = [puzzle.word.fact, puzzle.number.fact, puzzle.landmark.fact];
+  const headline = ['The fair stays dark…', 'A single light flickers on', 'A few lights glow', 'More than half the fair is glowing', 'Nearly the whole fair is lit!', 'The Jewel City shines!'][jewels];
+  const facts = [puzzle.word.fact, puzzle.number.fact, puzzle.whatif.real, puzzle.landmark.fact];
   const stats = store.stats(today);
   const share = G.shareText(game, puzzle, puzzle.n === today ? stats.current : 0, location.origin + location.pathname);
   const el = h('div', {},
@@ -371,12 +403,14 @@ export function resultView({ puzzle, game, store, today, onShare, onExplore, onA
       h('div', { class: 'muted' }, `Jewel City #${puzzle.n} · ${puzzle.date}`),
       h('h2', {}, headline),
       h('div', { class: 'result-gems' }, G.STAGES.map(s => (game[s].solved ? '💎' : '▫️')).join('')),
-      h('div', { class: 'score' }, String(score), h('small', {}, ' / 400'))),
+      h('div', { class: 'score' }, String(score), h('small', {}, ` / ${G.MAX_SCORE}`))),
     h('div', { class: 'stagesum' }, ...G.STAGES.map(s => h('div', {}, h('span', {}, `${G.STAGE_INFO[s].icon} ${G.STAGE_INFO[s].title}${game[s].hint ? ' 💡' : ''}`), h('b', {}, game[s].solved ? `+${G.stageScore(game, s)}` : '0')))),
     h('div', { class: 'share-preview', id: 'share-text' }, share),
     h('div', { class: 'row', style: 'justify-content:center;margin-top:12px' },
       h('button', { class: 'btn primary', id: 'btn-share', onclick: () => onShare(share) }, '📋 Share result'),
+      h('button', { class: 'btn', id: 'btn-image', onclick: onImage }, '🖼️ Image'),
       h('button', { class: 'btn teal', onclick: onExplore }, '🌙 See the fair at night')),
+    h('img', { id: 'card-preview', class: 'card-preview hidden', alt: 'Your share card' }),
     h('h3', {}, 'What you learned today'),
     h('ul', { class: 'learned' }, ...facts.map(f => h('li', {}, f))),
     statsView(store, today, jewels),

@@ -508,6 +508,16 @@ export function createWorld(renderer, scene, quality) {
   landmarks.zone = { center: new THREE.Vector3(800, 15, -20), size: new THREE.Vector3(390, 40, 80),
     view: { pos: new THREE.Vector3(690, 70, 130), target: new THREE.Vector3(810, 15, -20) } };
 
+  landmarks.scintillator = { center: new THREE.Vector3(-250, 6, -300), size: new THREE.Vector3(370, 14, 30),
+    view: { pos: new THREE.Vector3(-120, 70, -120), target: new THREE.Vector3(-250, 20, -300) } };
+  // the Scintillator's searchlight battery on the jetty
+  for (let i = 0; i < 48; i++) { const x = -430 + i * 7.5; B.box('dark', x, 0.2, -300, 2.2, 1.6, 2.2); B.add('gold', new THREE.CylinderGeometry(0.8, 0.9, 1.4, 8), mat(x, 2.4, -300, 0, 1, 1, 1, -0.4)); }
+  landmarks.pavilions = { center: new THREE.Vector3(-880, 12, 50), size: new THREE.Vector3(300, 30, 420),
+    view: { pos: new THREE.Vector3(-700, 90, 300), target: new THREE.Vector3(-890, 10, 40) } };
+  // Oregon's temple of giant logs
+  { const ox = -1060, oz = 230; B.box('wood', ox, 0, oz, 40, 2, 22);
+    for (let k = 0; k < 10; k++) for (const sz of [-1, 1]) column(columns, ox - 18 + k * 4, 2, oz + sz * 9.5, 1.3, 14);
+    B.box('wood', ox, 16, oz, 42, 2.5, 24); hipRoof('wood', ox, 18.5, oz, 42, 24, 5); addCollider(ox, oz, 40, 22); }
   // ---------- State & foreign pavilions (west) ----------
   for (let i = 0; i < 14; i++) {
     const gx = -1000 + (i % 4) * 70 + R.range(-6, 6), gz = -150 + Math.floor(i / 4) * 95 + R.range(-6, 6);
@@ -737,7 +747,7 @@ export function createWorld(renderer, scene, quality) {
   }
 
   // ---------- state ----------
-  const unlocked = { word: false, number: false, timeline: false, landmark: false };
+  const unlocked = { word: false, number: false, timeline: false, whatif: false, landmark: false };
   let timeT = 0, timeTarget = 0, timeSpeed = 0.35;
   let env = sampleTime(0);
 
@@ -757,6 +767,8 @@ export function createWorld(renderer, scene, quality) {
     renderer.toneMappingExposure = env.exposure;
     const g = env.glow;
     for (const k of glowMats) M[k].emissiveIntensity = g * (k === 'niche' ? 0.25 : 0.32);
+    for (const k of ['zoneA', 'zoneB', 'zoneC', 'zoneD']) M[k].emissiveIntensity = g * (unlocked.whatif ? 0.7 : 0.06);
+    M.red.emissive = M.red.emissive || new THREE.Color(); M.red.emissive.set('#ff5040'); M.red.emissiveIntensity = unlocked.whatif ? g * 0.9 : 0;
     M.tower.emissiveIntensity = g * (unlocked.word ? 0.6 : 0.12);
     M.pofa.emissiveIntensity = g * (unlocked.timeline ? 0.55 : 0.05);
     M.pofaDome.emissiveIntensity = g * (unlocked.timeline ? 0.35 : 0.0);

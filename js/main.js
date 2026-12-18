@@ -13,6 +13,7 @@ import * as G from './puzzle/game.js';
 import { LANDMARKS, LANDMARK_ORDER } from './puzzle/content.js';
 import { createPuzzleUI, howToPlay, openModal, closeModal, toast, resultView, archiveView, statsView, modalOpen, h, $ } from './puzzle/ui.js';
 import { isTouch, clamp } from './util.js';
+import { drawShareCard } from './sharecard.js';
 
 const params = new URLSearchParams(location.search);
 const touch = isTouch();
@@ -64,18 +65,18 @@ enterBtn.textContent = 'Enter the Fair';
 // ---------- puzzle state ----------
 let puzzle, game, ui, archiveMode = false;
 let manualTime = null; // null = follows puzzle progress
-const STAGE_TIME = [0.0, 0.22, 0.45, 0.72, 1.0];
+const STAGE_TIME = [0.0, 0.18, 0.34, 0.5, 0.72, 1.0];
 
 function loadPuzzle(n) {
   puzzle = puzzleFor(n);
-  game = store.getGame(n) || G.newGame(puzzle);
+  game = store.getGame(n); game = game ? G.migrateGame(game, puzzle) : G.newGame(puzzle);
   archiveMode = n !== TODAY;
   $('#puzzle-meta').textContent = `${archiveMode ? 'Archive ' : ''}#${n} · ${puzzle.date}`;
   for (const s of G.STAGES) world.setUnlocked(s, !!game[s].solved);
   ui = createPuzzleUI({ puzzle, game, save, audio, hooks });
   ui.render();
   manualTime = null;
-  world.setTime(STAGE_TIME[Math.min(game.stage, 4)], false);
+  world.setTime(STAGE_TIME[Math.min(game.stage, 5)], false);
   window.__jc && Object.assign(window.__jc, { puzzle, game, ui });
 }
 function save() { store.saveGame(puzzle.n, game); }
@@ -86,10 +87,10 @@ const hooks = {
   stageDone(stage, solved) {
     if (solved) {
       world.setUnlocked(stage, true);
-      setTimeout(() => toast(`💎 ${G.STAGE_INFO[stage].reward.replace(/^\w+/, m => ({ Lights: 'Lit', Switches: 'Switched on', Floodlights: 'Floodlit', Fires: 'Fired up' })[m] || m)}`, 2400), 900);
+      setTimeout(() => toast(`💎 ${G.STAGE_INFO[stage].reward.replace(/^\w+/, m => ({ Lights: 'Lit', Switches: 'Switched on', Floodlights: 'Floodlit', Fires: 'Fired up', Lights: 'Lit' })[m] || m)}`, 2400), 900);
       if (!G.isFinished(game)) audio.boom(0.3);
     }
-    const focus = stage === 'word' ? puzzle.word.focus : stage === 'number' ? puzzle.number.focus : stage === 'timeline' ? 'finearts' : puzzle.landmark.id;
+    const focus = stage === 'word' ? puzzle.word.focus : stage === 'number' ? puzzle.number.focus : stage === 'timeline' ? 'finearts' : stage === 'whatif' ? 'zone' : puzzle.landmark.id;
     if (stage !== 'landmark') setTimeout(() => focusLandmark(focus), 400);
     if (!G.isFinished(game)) setTimeout(autoTime, 1200);
   },
@@ -98,7 +99,7 @@ const hooks = {
   showResult() { showResult(); },
 };
 
-function autoTime() { if (manualTime === null) world.setTime(STAGE_TIME[Math.min(game.stage, 4)]); updateTimeIcon(); }
+function autoTime() { if (manualTime === null) world.setTime(STAGE_TIME[Math.min(game.stage, 5)]); updateTimeIcon(); }
 
 function finale() {
   const jewels = G.jewelsLit(game);
@@ -109,7 +110,7 @@ function finale() {
   setPanel(false);
   setTimeout(() => {
     audio.fanfare();
-    world.fx.celebrate(jewels === 4 ? 16 : 6);
+    world.fx.celebrate(jewels === 5 ? 16 : 6);
     controls.flyTo(new THREE.Vector3(260, 120, -520), new THREE.Vector3(-40, 70, 40), 4.5);
   }, 1000);
   setTimeout(() => { if (!modalOpen()) showResult(); }, 8500);
@@ -120,6 +121,7 @@ function showResult() {
   const el = resultView({
     puzzle, game, store, today: TODAY,
     onShare: shareResult,
+    onImage: shareImage,
     onExplore: () => { closeModal(); setPanel(false); manualTime = 1; world.setTime(1); updateTimeIcon(); controls.flyTo(new THREE.Vector3(-380, 60, -330), new THREE.Vector3(-20, 70, 60), 4); },
     onArchive: () => showArchive(),
   });
@@ -148,6 +150,27 @@ async function shareResult(text) {
   if (ok) { const b = $('#btn-share'); if (b) { b.textContent = '✓ Copied'; setTimeout(() => (b.textContent = '📋 Share result'), 2000); } }
 }
 
+async function shareImage() {
+  // hero shot of the Tower of Jewels for the card, then put the camera back
+  const saved = { p: camera.position.clone(), q: camera.quaternion.clone(), view: camera.view && camera.view.enabled };
+  camera.clearViewOffset();
+  camera.position.set(150, 80, 330); camera.lookAt(0, 68, 60);
+  world.update(0, clock.elapsedTime, camera);
+  composer.render(); // draw a fresh frame, then copy it before the browser clears the buffer
+  const card = drawShareCard(renderer.domElement, puzzle, game, archiveMode ? 0 : store.stats(TODAY).current);
+  camera.position.copy(saved.p); camera.quaternion.copy(saved.q);
+  const blob = await new Promise(r => card.toBlob(r, 'image/png'));
+  const name = `jewel-city-${puzzle.n}.png`;
+  window.__jc.lastCard = { size: blob.size, w: card.width, h: card.height };
+  const file = new File([blob], name, { type: 'image/png' });
+  if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: G.shareText(game, puzzle, 0, location.origin + location.pathname) }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove();
+  const prev = $('#card-preview'); if (prev) { prev.src = card.toDataURL('image/jpeg', 0.8); prev.classList.remove('hidden'); }
+  toast('🖼️ Image saved. Post it anywhere!');
+}
+
 function showArchive() {
   openModal(archiveView({ today: TODAY, store, dateFor: dateForNumber, onPick: (n) => { closeModal(); loadPuzzle(n); setPanel(true); if (G.isFinished(game)) setTimeout(showResult, 300); toast(n === TODAY ? 'Today’s puzzle' : `Archive puzzle #${n}`); } }));
 }
@@ -167,7 +190,7 @@ function showInfo(id) {
   // on phones the puzzle sheet already shows the fact; keep the scene visible
   if (innerWidth < 760 && !$('#panel').classList.contains('collapsed') && hudReady) return;
   // don't reveal the answer while the landmark stage is in progress
-  const guarding = ui && ui.currentStage === 'landmark' && !game.landmark.done && id === puzzle.landmark.id;
+  const guarding = ui && ui.currentStage === 'landmark' && !game.landmark.done; // same text for every place, so it can't give the answer away
   $('h3', el).textContent = L.name;
   $('p', el).textContent = guarding ? 'Is this the place from today’s clues? Choose it in the puzzle panel to lock in your answer.' : L.fact;
   el.classList.remove('hidden');
@@ -184,7 +207,7 @@ controls.state.onPick = (x, y) => {
   const hits = ray.intersectObjects(world.pickGroup.children, false);
   if (!hits.length) return;
   const id = hits[0].object.userData.landmark;
-  if (ui.currentStage === 'landmark' && !game.landmark.done && game.stage === 3) {
+  if (ui.currentStage === 'landmark' && !game.landmark.done && game.stage === 4) {
     openModal(h('div', {}, h('h2', {}, LANDMARKS[id].name), h('p', {}, 'Is this the place from today’s clues?'),
       h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => closeModal() }, 'Not sure'),
         h('button', { class: 'btn primary', onclick: () => { closeModal(); setPanel(true); ui.pickLandmark(id); } }, `Guess ${LANDMARKS[id].short}`))));
@@ -299,7 +322,7 @@ function startIntro() {
   const stop = captions([
     [0.2, 'San Francisco · 1915', 'Nine years after the great earthquake, the city builds a dream'],
     [5.6, 'The Panama-Pacific International Exposition', 'A world’s fair for the opening of the Panama Canal'],
-    [11.2, `Puzzle #${puzzle.n} · ${puzzle.date}`, 'Solve four puzzles to light up the Jewel City'],
+    [11.2, `Puzzle #${puzzle.n} · ${puzzle.date}`, 'Solve five puzzles to light up the Jewel City'],
   ]);
   $('#skip').classList.remove('hidden');
   const end = () => { stop(); $('#skip').classList.add('hidden'); afterIntro(); };
